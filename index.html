@@ -195,9 +195,35 @@ a{color:inherit}
 .back{font-size:13.5px;font-weight:600;color:var(--mute);display:inline-block;margin:0 22px 10px}
 .flash{margin:10px 22px 0;font-size:14px;line-height:1.45;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px}
 
+/* ask */
+.thread{margin:18px 22px 0;display:flex;flex-direction:column;gap:10px}
+.qb{align-self:flex-end;max-width:82%;background:var(--ink);color:#fff;border-radius:20px 20px 6px 20px;padding:10px 14px;font-size:15px;font-weight:500;line-height:1.4}
+.ab{align-self:flex-start;max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 20px 6px;padding:12px 14px;font-size:15.5px;line-height:1.45}
+.ab.unknown,.ab.offtopic{background:transparent;border-style:dashed;border-color:var(--line2);color:var(--mute)}
+.ab.err{border-color:var(--wear);color:#8A2A12}
+.ab .refs{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ab .ref{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:12px;background:var(--paper);width:100%}
+.ab .ref .stamp{width:36px;height:36px;border-radius:10px;margin:0}
+.ab .ref .stamp b{font-size:15px} .ab .ref .stamp span{font-size:8.5px}
+.ab .ref .x{flex:1;min-width:0;font-size:13.5px;font-weight:600;line-height:1.3}
+.ab .ref .x small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.ab .ref .go{color:var(--faint);font-size:16px}
+.ab.wait{color:var(--faint)}
+.ab.wait i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--faint);margin-right:4px;animation:blink 1.1s infinite}
+.ab.wait i:nth-child(2){animation-delay:.18s} .ab.wait i:nth-child(3){animation-delay:.36s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;padding:16px 22px 0}
+.sugg button{font-size:13.5px;font-weight:600;padding:9px 13px;border-radius:999px;border:1px solid var(--line2);background:var(--card)}
+.composer{display:flex;gap:8px;align-items:flex-end;margin:16px 22px 0}
+.composer textarea{margin:0;min-height:48px;max-height:140px;border-radius:24px;padding:13px 16px;font-size:16px;resize:none}
+.composer .send{width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+.composer .send.busy{opacity:.4}
+.askfoot{display:flex;justify-content:space-between;align-items:center;margin:12px 22px 0;font-size:12.5px;color:var(--faint)}
+.askfoot button{font-size:12.5px;font-weight:600;color:var(--mute);border-bottom:1px solid var(--line2)}
+
 /* nav */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(22px + env(safe-area-inset-bottom));background:rgba(18,18,18,.93);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:6px;display:flex;gap:2px;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);z-index:10;max-width:calc(100% - 32px)}
-.nav button{color:rgba(255,255,255,.55);font-size:13.5px;font-weight:600;padding:11px 13px;border-radius:999px;position:relative;white-space:nowrap}
+.nav button{color:rgba(255,255,255,.55);font-size:13.5px;font-weight:600;padding:11px 12px;border-radius:999px;position:relative;white-space:nowrap}
 .nav button.on{background:#fff;color:var(--ink)}
 .nav .b{position:absolute;top:3px;right:1px;min-width:18px;height:18px;border-radius:9px;background:var(--wear);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
 </style>
@@ -206,7 +232,7 @@ a{color:inherit}
 <nav class="nav" id="nav"></nav>
 
 <script>
-const BUILD='020';
+const BUILD='021';
 
 const mem={};
 const disk={get(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return mem[k]??null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){mem[k]=v}}};
@@ -719,14 +745,78 @@ function addView(){
     (customFacts().length?'<div class="grp">Things you added</div><div class="list">'+customFacts().sort((a,b)=>(b.due||'0')<(a.due||'0')?-1:1).map(f=>'<div class="row '+kindOf(f)+'"><div class="stamp '+kindOf(f)+'">'+(f.due?'<b>'+D(f.due).getDate()+'</b><span>'+MON[D(f.due).getMonth()]+'</span>':'<b>–</b>')+'</div><div class="b"><div class="h">'+esc(f.title)+'</div>'+((f.time||f.note)?'<div class="m">'+esc([f.time?t12(f.time):'',f.note||''].filter(Boolean).join(' · '))+'</div>':'')+'<div class="acts"><button data-del="'+esc(f.id)+'">remove</button></div></div></div>').join('')+'</div>':'');
 }
 
-const VIEWS={today:todayView,month:monthView,needs:needsView,papers:papersView,info:infoView,add:addView};
-const TABS=[['today','Today'],['month','Month'],['needs','Needs us'],['papers','Papers']];
+/* ---------- ask ---------- */
+let ASK=(FAM&&disk.get('ask:'+FAM))||[], askBusy=false, askDraft='';
+const saveAsk=()=>{ASK=ASK.slice(-40);if(FAM)disk.set('ask:'+FAM,ASK)};
+const one=s=>String(s==null?'':s).replace(/\s+/g,' ').trim();
+const srcTitle=id=>{const s=allSources().find(x=>x.id===id);return s?s.title:(id==='added'?'added by you':id||'')};
+function itemLine(f,unconfirmed){
+  const s=stateOf(f.id), when=f.due?(f.due+(f.until&&f.until!==f.due?' to '+f.until:'')+(f.time?' '+f.time+(f.endTime?'-'+f.endTime:''):'')):'no date';
+  const links=(f.links||[]).map(l=>l.t+' '+val(l.u)).concat((get('lnk:'+f.id)||{}).u?[get('lnk:'+f.id).u]:[]);
+  return '['+f.id+'] '+when+' | '+(f.kind||kindOf(f))+' | '+one(f.title)+
+    (val(f.note)?' | '+one(val(f.note)):'')+(f.bring?' | bring: '+one(f.bring):'')+(f.blocking?' | deadline':'')+(f.waiting?' | waiting on the school':'')+
+    (f.every?' | every school day':'')+(f.pre?' | pre-joining task':'')+(f.term?' | term: '+f.term:'')+
+    (links.length?' | links: '+links.join(', '):'')+' | from: '+one(srcTitle(f.src||f.srcId))+
+    (unconfirmed?' | UNCONFIRMED (read from the document, not kept yet)':' | status: '+(s.status==='done'?'done by '+nameOf(s.by):s.status==='taken'?'taken by '+nameOf(s.by):'open'));
+}
+function askContext(){
+  const c=child(), out=[];
+  out.push('TODAY: '+iso(today()));
+  out.push('CHILD: '+c.name+' | '+YG+' | '+campus()+' campus | '+c.house+' house | class teacher: '+(c.teacher||'not set')+(c.teacherEmail?' ('+c.teacherEmail+')':'')+(c.klass?' | class '+c.klass:'')+(c.homegroup?' | homegroup '+c.homegroup:''));
+  out.push('SCHOOL YEAR: '+TERM_START+' to '+TERM_END+' | breaks: '+BREAKS.map(b=>b[0]+' to '+b[1]).join(', '));
+  out.push('FEES ('+YG+'): term 1 AED '+FEES[YG].t1+', term 2 AED '+FEES[YG].t2+', term 3 AED '+FEES[YG].t3);
+  out.push('FAMILY: '+(members().map(m=>m.name+(m.id===ME?' (asking)':'')).join(', ')||'-'));
+  out.push('\nITEMS (id, date, kind, title, detail, source, who has it):');
+  items().forEach(f=>out.push(itemLine(f,false)));
+  const st=stagedAll();
+  if(st.length){out.push('\nUNCONFIRMED ITEMS:');st.forEach(x=>out.push(itemLine(Object.assign({},x,{id:x.sid,src:x.srcId}),true)))}
+  out.push('\nDOCUMENTS SHARED:');
+  allSources().forEach(s=>out.push('- '+one(s.title)+' ('+one((s.kind||'').split(' · ')[0])+(s.issued?', '+s.issued:'')+'): '+one(s.summary)+((s.also&&s.also.length)?' Also: '+s.also.map(one).join('; '):'')+(s.url?' Link: '+s.url:'')));
+  out.push('\nEVERY DAY:');RULES.forEach(r=>out.push('- '+r.k+': '+val(r.v)));
+  out.push('\nCONTACTS:');CONTACTS.forEach(x=>out.push('- '+x.n+(x.s?' ('+val(x.s)+')':'')+': '+val(x.d)+(val(x.p)?', '+val(x.p):'')));
+  out.push('\nPORTALS:');PORTALS.forEach(x=>out.push('- '+x.n+': '+x.u));
+  out.push('\nGLOSSARY:');Object.keys(GLOSSARY).forEach(k=>out.push('- '+k+': '+GLOSSARY[k]));
+  return out.join('\n');
+}
+function askSuggestions(){
+  const t=iso(today()), up=dated().filter(f=>f.due>=t&&kindOf(f)==='event').slice(0,1), pay=owed().filter(f=>kindOf(f)==='pay')[0];
+  return [up[0]?'When is the '+up[0].title.replace(/^(The|A) /,'').toLowerCase().replace(/^kg1 /,'KG1 ')+'?':'What is on this week?','What goes in the bag tomorrow?','What is due this week?',pay?'Who is on '+pay.title.toLowerCase()+'?':'When is the next day off?'];
+}
+const refRow=id=>{const f=items().find(x=>x.id===id)||stagedAll().map(x=>Object.assign({},x,{id:x.sid})).find(x=>x.id===id);if(!f)return'';const k=kindOf(f),d=f.due?D(f.due):null;
+  return '<button class="ref" '+(d?'data-view="today" data-day="'+esc(f.due)+'"':'data-view="needs"')+'><span class="stamp '+k+'">'+(d?'<b>'+d.getDate()+'</b><span>'+MON[d.getMonth()]+'</span>':'<b>–</b>')+'</span><span class="x">'+esc(f.title)+'<small>'+esc([d?DOW[d.getDay()]+' '+fmt(d)+(f.until&&f.until!==f.due?' – '+fmt(D(f.until)):''):'no date',f.time?t12(f.time):''].filter(Boolean).join(' · '))+'</small></span><span class="go">›</span></button>'};
+function askView(){
+  const turns=ASK.map(m=>m.role==='user'?'<div class="qb">'+esc(m.text)+'</div>'
+    :'<div class="ab '+esc(m.status||'')+'">'+esc(m.text)+((m.refs&&m.refs.length)?'<div class="refs">'+m.refs.map(refRow).join('')+'</div>':'')+'</div>').join('');
+  return topbar()+'<div class="hero"><div class="h1" style="font-size:40px">Ask</div><div class="s">Only from what the school has sent us. If it is not in Runway, it says so.</div></div>'+
+    (ASK.length?'':'<div class="sugg">'+askSuggestions().map(q=>'<button data-askq="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
+    '<div class="thread" id="thread">'+turns+(askBusy?'<div class="ab wait"><i></i><i></i><i></i></div>':'')+'</div>'+
+    '<div class="composer"><textarea id="askin" rows="1" placeholder="ask about a date, a payment, what to bring" enterkeyhint="send">'+esc(askDraft)+'</textarea><button class="send'+(askBusy?' busy':'')+'" data-ask="1" aria-label="ask">↑</button></div>'+
+    (ASK.length?'<div class="askfoot"><span>Answers come only from Runway.</span><button data-askclear="1">clear</button></div>':'');
+}
+async function ask(q){
+  q=one(q).slice(0,500);if(!q||askBusy)return;
+  const history=ASK.slice(-12).map(m=>({role:m.role,text:m.text}));
+  ASK.push({role:'user',text:q,at:Date.now()});askDraft='';askBusy=true;saveAsk();render();askScroll();
+  try{
+    const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,history:history,context:askContext(),childName:firstName(),yg:YG})});
+    const data=await r.json().catch(()=>({error:'bad response'}));
+    if(!r.ok)ASK.push({role:'assistant',status:'err',text:'Could not answer: '+(data.error||('http '+r.status)),at:Date.now()});
+    else ASK.push({role:'assistant',status:data.status,text:data.answer,refs:data.refs||[],at:Date.now()});
+  }catch(e){ASK.push({role:'assistant',status:'err',text:'No connection. Try again in a moment.',at:Date.now()})}
+  askBusy=false;saveAsk();render();askScroll();
+}
+function askScroll(){setTimeout(()=>{const el=document.querySelector('.composer');if(el)el.scrollIntoView({behavior:'smooth',block:'end'})},40)}
+
+const VIEWS={ask:askView,today:todayView,month:monthView,needs:needsView,papers:papersView,info:infoView,add:addView};
+const TABS=[['today','Today'],['month','Month'],['needs','Needs us'],['papers','Papers'],['ask','Ask']];
 function paintSync(){const el=document.querySelector('.syncb');if(el)el.innerHTML='<i class="sync '+(online?'':'off')+'"></i>'+(online?(lastSync?ago(lastSync):'…'):'offline')}
 function render(){
   YG=get('yg',{v:'KG1'}).v;
   const app=document.getElementById('app'),nav=document.getElementById('nav');
   if(!FAM||!ME){app.innerHTML=setup();nav.style.display='none';return}
+  const ae=document.activeElement,keep=ae&&ae.id==='askin'?[ae.selectionStart,ae.selectionEnd]:null;
   nav.style.display='flex';app.innerHTML=(VIEWS[view]||todayView)();
+  if(keep){const el=document.getElementById('askin');if(el){el.focus();try{el.setSelectionRange(keep[0],keep[1])}catch(e){}}}
   const w=stagedAll().length,o=owed().filter(x=>x.due&&days(today(),D(x.due))<=7).length;
   nav.innerHTML=TABS.map(t=>'<button data-view="'+t[0]+'" class="'+(view===t[0]?'on':'')+'">'+t[1]+((t[0]==='papers'&&w)?'<span class="b">'+w+'</span>':'')+((t[0]==='needs'&&o)?'<span class="b">'+o+'</span>':'')+'</button>').join('');
   const fi=document.getElementById('pdf');if(fi)fi.addEventListener('change',()=>{const dz=document.getElementById('drop'),t=document.getElementById('dropt');if(fi.files&&fi.files[0]){dz.classList.add('has');t.textContent=fi.files[0].name}});
@@ -772,10 +862,13 @@ function acceptStaged(sid){const s=L['st:'+sid];if(!s)return;
   write('st:'+sid,Object.assign({},s,{settled:true}))}
 
 document.addEventListener('click',async function(e){
-  const t=e.target.closest('[data-view],[data-tog],[data-yg],[data-mkfam],[data-join],[data-be],[data-addme],[data-share],[data-switch],[data-save],[data-del],[data-nix],[data-unnix],[data-read],[data-accept],[data-acceptall],[data-reject],[data-delsrc],[data-open],[data-f],[data-addlink],[data-help],[data-edit],[data-row],[data-kind],[data-day],[data-shift],[data-mshift],[data-mday],[data-addon],[data-sync]');
+  const t=e.target.closest('[data-view],[data-tog],[data-yg],[data-mkfam],[data-join],[data-be],[data-addme],[data-share],[data-switch],[data-save],[data-del],[data-nix],[data-unnix],[data-read],[data-accept],[data-acceptall],[data-reject],[data-delsrc],[data-open],[data-f],[data-addlink],[data-help],[data-edit],[data-row],[data-kind],[data-day],[data-shift],[data-mshift],[data-mday],[data-addon],[data-sync],[data-ask],[data-askq],[data-askclear]');
   if(!t)return;const d=t.dataset;
-  if(d.mkfam){FAM=newFam();disk.set('fam',FAM);L={};saveLocal();render();return}
-  if(d.join){const el=document.getElementById('joinid'),raw=el?el.value:'';const m=raw.match(/[?&]f=([a-z0-9-]+)/i);const code=(m?m[1]:raw).trim().replace(/[^a-z0-9-]/gi,'').slice(0,40);if(!code)return;FAM=code;disk.set('fam',FAM);L=disk.get('runway:'+FAM)||{};render();pull();return}
+  if(d.ask){const el=document.getElementById('askin');ask(el?el.value:askDraft);return}
+  if(d.askq){ask(d.askq);return}
+  if(d.askclear){ASK=[];saveAsk();render();return}
+  if(d.mkfam){FAM=newFam();disk.set('fam',FAM);L={};ASK=[];saveLocal();render();return}
+  if(d.join){const el=document.getElementById('joinid'),raw=el?el.value:'';const m=raw.match(/[?&]f=([a-z0-9-]+)/i);const code=(m?m[1]:raw).trim().replace(/[^a-z0-9-]/gi,'').slice(0,40);if(!code)return;FAM=code;disk.set('fam',FAM);L=disk.get('runway:'+FAM)||{};ASK=disk.get('ask:'+FAM)||[];render();pull();return}
   if(d.be){ME=d.be;disk.set('me',ME);render();pull();mirrorSeed();return}
   if(d.addme){const el=document.getElementById('myname'),nm=(el&&el.value||'').trim().slice(0,24);if(!nm){if(el)el.focus();return}ME=newMemberId();disk.set('me',ME);write('member:'+ME,{name:nm});mirrorSeed();return}
   if(d.switch){ME=null;disk.set('me',null);render();return}
@@ -815,6 +908,8 @@ document.addEventListener('paste',function(e){
   if(!it)return;const f=it.getAsFile();if(!f)return;
   pastedImage=f;const t=document.getElementById('dropt');if(t)t.textContent='pasted image ready';const dz=document.getElementById('drop');if(dz)dz.classList.add('has');e.preventDefault();
 });
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='askin'){askDraft=e.target.value;e.target.style.height='auto';e.target.style.height=Math.min(140,e.target.scrollHeight)+'px'}});
+document.addEventListener('keydown',function(e){if(e.target&&e.target.id==='askin'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(e.target.value)}});
 document.addEventListener('visibilitychange',function(){if(!document.hidden){pull();push()}});
 window.addEventListener('online',function(){online=true;pull();push()});
 window.addEventListener('offline',function(){online=false;paintSync()});
