@@ -88,7 +88,6 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: MODEL,
         max_tokens: 700,
-        temperature: 0,
         system: system(now.iso, now.long, String(body.childName || '').slice(0, 40), String(body.yg || '').slice(0, 4)),
         messages
       })
@@ -96,7 +95,10 @@ export default async function handler(req, res) {
     clearTimeout(killer);
     if (!r.ok) {
       const detail = await r.text();
-      return res.status(502).json({ error: 'model call failed', status: r.status, detail: detail.slice(0, 400) });
+      let why = '';
+      try { why = (JSON.parse(detail).error || {}).message || ''; } catch (e) { why = detail.slice(0, 160); }
+      console.error('ask: model call failed', r.status, detail.slice(0, 400));
+      return res.status(502).json({ error: 'model call failed (' + r.status + (why ? ': ' + why.slice(0, 160) : '') + ')', status: r.status, detail: detail.slice(0, 400) });
     }
 
     const data = await r.json();
